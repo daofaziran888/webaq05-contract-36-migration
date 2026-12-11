@@ -37,8 +37,13 @@ npm run dev
 
 ```bash
 cd frontend
-npm run build
+npm run build   # 构建后自动校验公开入口能否在子路径部署
 ```
+
+公开构建不写死站点根：`index.html` / `desk.html` 使用相对资源地址，路由器在运行时从入口脚本
+地址推断挂载前缀，因此同一份 `public/` 既可挂在站点根，也可原样挂到 `/contracts/` 一类子路径。
+`npm run build` 会用 `scripts/check-subpath-build.mjs` 检查入口里没有 `/assets/...` 这类根路径
+绝对地址。dev server 仍固定在根路径，行为不变。
 
 ## 业务模块
 
@@ -87,8 +92,8 @@ node scripts/release-set.mjs pack R1 dist ../out/R1
 node scripts/release-set.mjs verify ../out/R1
 ```
 
-部署人员将 `../out/R1/public/` 交给静态站点，两处入口为 `index.html` 和 `desk.html`。`release.json` 与 `private/` 随内部交接保存。排障人员先核对交接清单，再使用 `node scripts/release-set.mjs sources ../out/R1 <公开脚本相对路径>` 查看本次发布的源码清单。故障单已有生产脚本路径及从 1 开始的行列时，用 `node scripts/release-set.mjs trace <交接目录> <公开脚本相对路径> <行> <列>` 核对私有源码位置。`dist/` 是构建中间目录。
+部署人员将 `../out/R1/public/` 交给静态站点，两处入口为 `index.html` 和 `desk.html`。同一份 `public/` 可挂在站点根，也可原样挂到 `/contracts/`；公开目录只应有入口与打包脚本，`release.json` 与 `private/` 随内部交接保存，不得随公开目录发布。排障人员先核对交接清单，再使用 `node scripts/release-set.mjs sources ../out/R1 <公开脚本相对路径>` 查看本次发布的源码清单。故障单已有生产脚本路径及从 1 开始的行列时，用 `node scripts/release-set.mjs trace <交接目录> <公开脚本相对路径> <行> <列>` 核对私有源码位置。`dist/` 是构建中间目录。
 
 内部值班员可用 `compare` 对比两次已校验的发布交接，清单分别显示同路径公开文件和私有映射的增删与变化。用 `locate` 在交接目录的上级目录按生产文件路径及 SHA-256 找候选版本。同一脚本可出现于多个版本，命令会返回所有匹配交接，供值班员结合故障来源核对。
 
-值班员完成公开站点部署后，可用 `deploy` 登记一份指向该交接目录的发布回执。故障单用 `report` 登记实际部署回执、公开脚本及行列，再用 `resolve` 读取私有调试资料并保存定位结果。用一次独立的发布回执区分同一交接包在两个渠道的运行记录。
+值班员完成公开站点部署后，可用 `deploy` 登记一份指向该交接目录的发布回执。故障单用 `report` 登记实际部署回执、公开脚本及行列，再用 `resolve` 读取私有调试资料并保存定位结果。用一次独立的发布回执区分同一交接包在两个渠道的运行记录。同一故障单登记后不可被后续发布材料顶替：内容不符的再次 `report` 会被拒绝，已核验的脚本与位置保持不变。故障尚未真正执行到脚本时（例如旧标签无法接续、只剩可辨认的重试提示），用 `report-pending` 只登记访问事实并标为「待核」，此时 `resolve` 不会给出定位。

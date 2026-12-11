@@ -1,3 +1,29 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>现场简报编辑台</title></head>
-<body><nav><a href="/">返回工作台</a></nav><main><h1>现场简报编辑台</h1><label>简报正文<textarea id="draft"></textarea></label><button id="save">保存简报</button><article id="published" aria-label="已发布简报"></article></main><script type="module" src="./desk.js"></script></body></html>
+<body><nav><a href="./">返回工作台</a></nav><main><h1>现场简报编辑台</h1><label>简报正文<textarea id="draft"></textarea></label><button id="save">保存简报</button><article id="published" aria-label="已发布简报"></article></main>
+<div id="boot-fallback" class="boot-fallback" hidden role="alert">
+  <p>页面脚本未能载入，简报暂时无法显示。</p>
+  <button id="boot-retry" type="button">重新载入</button>
+</div>
+<script>
+  (function () {
+    var fallback = document.getElementById('boot-fallback');
+    var timer = setTimeout(show, 6000);
+    function show() {
+      if (document.documentElement.dataset.bulletinBooted === 'true') return;
+      fallback.hidden = false;
+    }
+    window.addEventListener('error', function (event) {
+      if (event.target && event.target.tagName === 'SCRIPT') show();
+    }, true);
+    document.getElementById('boot-retry').addEventListener('click', function () {
+      location.reload();
+    });
+    window.__fieldBulletinBoot = function () {
+      clearTimeout(timer);
+      document.documentElement.dataset.bulletinBooted = 'true';
+      fallback.hidden = true;
+    };
+  })();
+</script>
+<script type="module" src="./desk.js"></script></body></html>

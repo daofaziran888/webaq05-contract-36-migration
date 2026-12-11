@@ -226,14 +226,47 @@ async function recordIncident(root, id, deploymentId, artifact, lineText, column
   const deployment = await loadRecord(root, 'deployments', deploymentId)
   const position = parsePosition(lineText, columnText)
   if (!Object.hasOwn(deployment.artifactDigests, artifact)) throw new Error('该发布回执没有此公开文件')
-  return putRecord(root, 'incidents', id, {
+  const next = {
     id, deploymentId, artifact, ...position, digest: deployment.artifactDigests[artifact],
+    recordedAt: new Date().toISOString(),
+  }
+  // 已登记的故障单不可被后来的发布材料顶替：内容不同即拒绝，保留原核验位置。
+  try {
+    await loadRecord(root, 'incidents', id)
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    return putRecord(root, 'incidents', id, next)
+  }
+  const existing = await loadRecord(root, 'incidents', id)
+  const identity = (item) => JSON.stringify([item.deploymentId, item.artifact, item.line, item.column, item.digest, item.status ?? null])
+  if (identity(existing) !== identity(next)) {
+    throw new Error('该故障单已核验，不能用其他发布材料替换已登记的脚本与位置')
+  }
+  return existing
+}
+
+// 故障没有真正执行到脚本时只登记访问事实，保留发布回执但不伪造行列。
+// 状态为「待核」：等拿到实际执行的脚本和行列后，再用 report 补登记。
+async function recordPendingIncident(root, id, deploymentId, note, evidence) {
+  releaseId(id)
+  const deployment = await loadRecord(root, 'deployments', deploymentId)
+  return putRecord(root, 'incidents', id, {
+    id,
+    deploymentId,
+    status: '待核',
+    note,
+    evidence: evidence || null,
+    digest: null,
+    artifact: null,
     recordedAt: new Date().toISOString(),
   })
 }
 
 async function resolveIncident(root, id) {
   const incident = await loadRecord(root, 'incidents', id)
+  if (incident.status === '待核' || !incident.artifact) {
+    throw new Error('该故障尚未拿到实际执行的脚本和行列，仍待核')
+  }
   const deployment = await loadRecord(root, 'deployments', incident.deploymentId)
   const manifest = await readManifest(deployment.release)
   if (manifest.version !== deployment.version || !Object.hasOwn(manifest.artifacts, incident.artifact) ||
@@ -263,8 +296,9 @@ try {
   else if (action === 'locate' && args.length === 3) result = await locate(resolve(args[0]), args[1], args[2])
   else if (action === 'deploy' && args.length === 4) result = await recordDeployment(resolve(args[0]), args[1], args[2], resolve(args[3]))
   else if (action === 'report' && args.length === 6) result = await recordIncident(resolve(args[0]), args[1], args[2], args[3], args[4], args[5])
+  else if (action === 'report-pending' && args.length >= 4) result = await recordPendingIncident(resolve(args[0]), args[1], args[2], args[3], args[4])
   else if (action === 'resolve' && args.length === 2) result = await resolveIncident(resolve(args[0]), args[1])
-  else throw new Error('用法：release-set.mjs pack <编号> <构建目录> <交接目录> | verify <交接目录> | sources <交接目录> <公开脚本> | trace <交接目录> <公开脚本> <行> <列> | compare <上一版交接目录> <候选交接目录> | locate <交接目录的上级目录> <公开文件> <SHA-256> | deploy <值班档案目录> <发布回执编号> <部署渠道> <交接目录> | report <值班档案目录> <故障号> <发布回执编号> <公开脚本> <行> <列> | resolve <值班档案目录> <故障号>')
+  else throw new Error('用法：release-set.mjs pack <编号> <构建目录> <交接目录> | verify <交接目录> | sources <交接目录> <公开脚本> | trace <交接目录> <公开脚本> <行> <列> | compare <上一版交接目录> <候选交接目录> | locate <交接目录的上级目录> <公开文件> <SHA-256> | deploy <值班档案目录> <发布回执编号> <部署渠道> <交接目录> | report <值班档案目录> <故障号> <发布回执编号> <公开脚本> <行> <列> | report-pending <值班档案目录> <故障号> <发布回执编号> <说明> [访问凭据] | resolve <值班档案目录> <故障号>')
   console.log(JSON.stringify(result, null, 2))
 } catch (error) {
   console.error(error instanceof Error ? error.message : error)

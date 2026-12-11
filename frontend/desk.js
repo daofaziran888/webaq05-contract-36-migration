@@ -7,3 +7,4 @@ document.querySelector('#save').addEventListener('click', () => {
   localStorage.setItem('field-bulletin', draft.value);
   renderBulletin(article, draft.value);
 });
+window.__fieldBulletinBoot?.();

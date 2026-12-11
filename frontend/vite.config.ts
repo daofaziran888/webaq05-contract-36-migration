@@ -3,7 +3,10 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 // 各页面从本地数据服务读取记录，入口位于 src/api/local-service.ts。
-export default defineConfig({
+// 公开构建不写死站点根路径：资源用相对地址，同一份 public/ 可挂在
+// 站点根或 /contracts/ 之类的子路径下。路由器前缀在运行时自行推断。
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? './' : '/',
   plugins: [vue()],
   resolve: {
     alias: {
@@ -22,4 +25,4 @@ export default defineConfig({
     rollupOptions: { input: { app: 'index.html', desk: 'desk.html' } },
     sourcemap: process.env.INTERNAL_DEBUG === '1' ? 'hidden' : false,
   },
-})
+}))
